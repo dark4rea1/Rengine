@@ -1,147 +1,191 @@
-reNgine: A Practical Guide to Automated Web Application Reconnaissance
+# Authorized Reconnaissance of a Small Online Store with reNgine
 
-Student project report (IEEE journal format) on reNgine, an open-source framework that automates the reconnaissance phase of web application security assessment. The report explains what reNgine is, why it is used, where and when it is appropriate, and how to install it and register a target, using an authorized online store as the case study.
+## Project Overview
 
-Author: Essam Saed Essam Muwahed
-Supervisor: Assoc. Prof. Dr. Jehad M. Hamamreh
-Program: Cyber Security, An-Najah National University, Nablus, Palestine
-Year: 2026
+This project presents a practical security reconnaissance assessment using **reNgine v2.2.0**, an open-source automated reconnaissance framework for web applications.
 
-Educational use only. Use reNgine only on systems you own or have explicit written permission to test.
+The study focuses on identifying publicly exposed information, endpoints, technologies, and potential security weaknesses in a real online store hosted on Vercel, with the website owner's written authorization.
 
-Environment
-Item	Value
-Host	Windows 11, Intel Core i7-12700H, 16 GB RAM
-Hypervisor	Oracle VirtualBox 7.2.22
-Guest	Ubuntu 26.04.1 LTS, 4 vCPUs, 8 GB RAM, 100 GB VDI (dynamic)
-Containers	Docker Engine 29.10.1, Docker Compose v5.8.1
-reNgine	v2.2.0 (commit de4199222cca5618f1255930ce78987e47d43a99)
-Access	Chrome on the host via https://127.0.0.1:8443
-Repository structure
-.
-├── rengine_report.tex     # LaTeX source of the report (IEEEtran, journal)
-├── fig_*.png              # Screenshots and figures used in the report
-└── README.md
-1. Prepare the Ubuntu virtual machine
+The project also documents the technical challenges encountered during deployment, particularly a Python dependency mismatch involving `kombu` and `redis-py`, and explains how the issue was resolved.
 
-Check the system and install the basic tools:
+## Objectives
 
-bash
-lsb_release -a
-free -h
-nproc
+- Understand the externally exposed attack surface of an online store.
+- Discover publicly accessible pages and endpoints.
+- Identify visible technologies and HTTP security configurations.
+- Perform controlled, low-rate vulnerability scanning using Nuclei.
+- Troubleshoot reNgine deployment and background task execution.
+- Analyze and document automated reconnaissance results.
+- Demonstrate responsible and authorized security testing.
 
-sudo apt update && sudo apt upgrade -y
-sudo apt install -y git make curl nano
-2. SSH access and NAT port forwarding
+## Technologies and Tools
 
-Install the SSH server in the guest (this also makes copy and paste easy from the host):
+| Technology | Purpose |
+|---|---|
+| reNgine v2.2.0 | Automated reconnaissance |
+| Nuclei | Template-based vulnerability scanning |
+| Amass | Reconnaissance tooling |
+| Docker | Containerized deployment |
+| Django | Web application backend |
+| Celery | Background task execution |
+| Redis | Message broker |
+| PostgreSQL | Database |
+| Nginx | Reverse proxy |
+| Ubuntu 26.04.1 LTS | Virtual machine operating system |
+| Oracle VirtualBox 7.2.22 | Virtualization |
+| Windows 11 | Host operating system |
 
-bash
-sudo apt install -y openssh-server
-sudo systemctl enable --now ssh
+## Project Environment
 
-In VirtualBox, open Settings → Network → Adapter 1 → Advanced → Port Forwarding and add two TCP rules:
+The experimental environment consisted of:
 
-Name	Host IP	Host port	Guest IP	Guest port
-ssh	127.0.0.1	2222	10.0.2.15	22
-rengine	127.0.0.1	8443	10.0.2.15	443
+- **Host OS:** Windows 11
+- **Processor:** Intel Core i7-12700H
+- **RAM:** 16 GB
+- **Virtualization:** Oracle VirtualBox 7.2.22
+- **Guest OS:** Ubuntu 26.04.1 LTS
+- **Virtual CPUs:** 4
+- **Guest RAM:** 8 GB
+- **Virtual Disk:** 100 GB
+- **reNgine Version:** v2.2.0
 
-Then connect from Windows PowerShell:
+## Dependency Troubleshooting
 
-powershell
-ssh rengine@127.0.0.1 -p 2222
-3. Install Docker and reNgine
-bash
-# Docker
-curl -fsSL https://get.docker.com -o get-docker.sh
-sudo sh get-docker.sh
+During the initial deployment, scans failed to start due to an incompatibility between `kombu` and `redis-py`.
 
-# Verify Docker
-docker --version
-docker compose version
-sudo docker run hello-world
+### Identified Issue
 
-# reNgine
-git clone https://github.com/yogeshojha/rengine.git
-cd rengine
+The application used:
 
-# Record the exact version
-git rev-parse HEAD
+- `redis-py==5.0.3`
+- An incompatible newer version of `kombu`
 
-Edit the configuration file:
+This caused Celery workers to restart repeatedly and generated HTTP 500 errors when attempting to start scans.
 
-bash
-nano .env
+### Resolution
 
-Values to change in .env (use strong unique passwords and never commit this file):
+The issue was resolved by pinning compatible dependency versions:
 
-ini
-AUTHORITY_PASSWORD=<strong-unique-password>
-POSTGRES_PASSWORD=<strong-unique-password>
-DOMAIN_NAME=127.0.0.1
+```text
+kombu==5.4.2
+amqp==5.3.1
+billiard==4.2.1
+```
 
-Generate the certificates, build, start, and create the administrator account:
+The affected web application and Celery images were rebuilt, and the services were restarted.
 
-bash
-sudo make certs
-sudo make build      # about 41 minutes on the configured VM
-sudo make up
-sudo make username
+### Verification
 
-Check that all seven services are running:
+After applying the fix:
 
-bash
-sudo docker ps
-4. Open the web interface
+- Celery workers responded successfully.
+- Worker restart count remained at zero during verification.
+- The scan interface no longer returned HTTP 500 errors.
+- A complete reconnaissance scan was successfully executed.
 
-From Chrome on the Windows host:
+## Scan Configuration and Results
 
-https://127.0.0.1:8443
+The authorized assessment used a low request rate to minimize impact on the target website.
 
-reNgine uses a self-signed certificate, so the browser shows a warning that must be accepted manually. Log in with the administrator account, then go to Targets → Add Targets and enter the authorized hostname without the protocol prefix (for example example.com, not https://example.com).
+### Scan Scope
 
-5. Troubleshooting
+Included:
+- Endpoint discovery
+- Screenshots of publicly accessible pages
+- Technology detection
+- HTTP security-header detection
+- Directory discovery at a low rate
+- Nuclei vulnerability scanning at a low rate
 
-502 Bad Gateway after a start or restart. The worker container installs several tools first. Wait a few minutes (about 8 minutes in this setup) and reload the page.
+Excluded:
+- Port scanning
+- Subdomain enumeration
+- Exploitation
+- Denial-of-service testing
+- Heavy-load testing
+- Unauthorized access or modification of data
 
-HTTP 500 when starting a scan. Find the container that keeps restarting and read its logs:
+### Scan Summary
 
-bash
-cd ~/rengine
+| Metric | Result |
+|---|---|
+| Scan Status | Completed |
+| Scan Duration | Approximately 23 minutes |
+| Target Count | 1 |
+| Total Findings | 19 |
+| Critical | 1 |
+| High | 0 |
+| Medium | 0 |
+| Low | 0 |
+| Informational | 18 |
 
-# State of all containers (look for "Restarting" or a very recent "Up")
-sudo docker ps -a
+### Main Findings
 
-# Restart count, out-of-memory flag, and memory limit
-sudo docker inspect -f '{{.Name}} restarts={{.RestartCount}} oom={{.State.OOMKilled}} mem_limit={{.HostConfig.Memory}}' $(sudo docker ps -aq)
+The reconnaissance results included:
 
-# Recent logs of the web and worker containers
-sudo docker compose logs --tail=100 web celery
+- WebAuthn/Passkey authentication bypass detection.
+- Missing or unconfigured HTTP security headers.
+- Technology detection using Wappalyzer.
+- SSL/TLS certificate information.
+- TLS version detection.
+- Wildcard TLS certificate information.
+- Wildcard DNS configuration detection.
+- SSL certificate DNS names.
+- SSL/TLS security profiling.
 
-# Resource usage and free space
-sudo docker stats --no-stream
-free -h
-df -h /
+**Important:** The Critical WebAuthn/Passkey detection is an automated scanner result and has not been independently verified. It must not be considered a confirmed exploitable vulnerability. Manual verification is required.
 
-In this project, the cause was a container that kept restarting (51 attempts), and it was fixed by giving it more space.
+The 18 informational findings may include repeated detections and should not be interpreted as 18 distinct vulnerabilities.
 
-Building the PDF
+## Documentation
 
-The report uses the IEEEtran class and the packages cite, amsmath, graphicx, booktabs, xcolor, enumitem, tikz, url, and hyperref.
+The complete project report is available in this repository:
 
-bash
-pdflatex rengine_report.tex
-pdflatex rengine_report.tex   # run twice to resolve references
+**`rengine.pdf`**
 
-The bibliography is written inline, so no BibTeX step is needed. The report can also be compiled on Overleaf by uploading the .tex file together with the fig_*.png images.
+It contains:
 
-Scope, authorization, and ethics
-The only target is a small online store whose owner gave written permission; the scope is limited to that single hostname.
-Port scanning, subdomain enumeration, denial-of-service, and any exploitation or data access were excluded; intensive stages run at a low request rate.
-Detailed scan results and screenshots of the target are not published in order to protect the owner's information.
-References
-reNgine: https://github.com/yogeshojha/rengine
-reNgine documentation: https://rengine.wiki
-OWASP Amass: https://github.com/owasp-amass/amass
-Nuclei: https://github.com/projectdiscovery/nuclei
+- Project motivation and background.
+- reNgine architecture and capabilities.
+- Experiment objectives and authorization scope.
+- Deployment environment.
+- Dependency troubleshooting and resolution.
+- Scan configuration and results.
+- Dashboard screenshots and findings.
+- Limitations, lessons learned, and ethical considerations.
+- References and technical resources.
+
+## Security and Ethical Considerations
+
+This project was conducted with the website owner's written permission.
+
+All reconnaissance activities were restricted to the authorized hostname and performed at a low request rate.
+
+No exploitation, port scanning, subdomain enumeration, or denial-of-service testing was performed.
+
+Automated findings should be manually verified before being treated as confirmed vulnerabilities. Sensitive information and credentials are intentionally excluded from the report.
+
+## References
+
+- [reNgine GitHub Repository](https://github.com/yogeshojha/rengine)
+- [reNgine Documentation](https://rengine.wiki)
+- [OWASP Amass](https://github.com/owasp-amass/amass)
+- [ProjectDiscovery Nuclei](https://github.com/projectdiscovery/nuclei)
+
+## Authors
+
+**Essam Saed Essam Muwahed**
+
+Cyber Security Program  
+An-Najah National University
+
+**Jehad M. Hamamreh**
+
+Wireless Intelligent Systems Laboratory (WISLAB)  
+Wireless Research Center, Antalya Bilim University
+
+---
+
+*Academic Security Research Project – 2026*
+
+*This project is intended for educational and authorized security assessment purposes only.*
